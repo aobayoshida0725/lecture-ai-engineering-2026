@@ -35,6 +35,7 @@
   | コマンドで起動する書き方 | `"command": "uv"`, `"args": ["run", "python", "-m", "app.mcp_server"]` | 同じく `command` と `args`（環境変数は `env`）。`"type": "stdio"` は省略できる。コマンドなら `claude mcp add glossary -- uv run python -m app.mcp_server`（`--` 以降がサーバーを起動するコマンド） |
   | URL で接続する書き方 | `"aws": {"url": "https://knowledge-mcp.global.api.aws"}` | `"type": "http"` と `url` を書く。`type` がないと stdio とみなされ、エラーになって読み込まれない。コマンドなら `claude mcp add --transport http aws https://knowledge-mcp.global.api.aws`。トークンは `headers` か `--header` で渡す |
   | 有効になる範囲 | このリポジトリのエージェントだけ | 3つのスコープから選ぶ。local（既定。自分だけ・このプロジェクトだけ、`~/.claude.json`）、project（リポジトリを使う全員、`.mcp.json`）、user（自分だけ・すべてのプロジェクト、`~/.claude.json`）。同じ名前があれば local → project → user の順に優先される |
+
   演習の設定を Claude Code の `.mcp.json` に書き直すと、`aws` に `"type": "http"` を足すだけで済む。
 ```json
 {

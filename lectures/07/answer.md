@@ -74,20 +74,44 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
+- どこまで進んだか：実装
+- やったこと：演習でデプロイしたチャットアプリについて、基礎として、画面から同じ会話で2回質問して Lambda のログで動作を確かめ、curl と AWS CLI で画面・API・サインアップの公開範囲を外から試し、terraform state list で構成を整理し、ログの usage と単価から推論の月額を試算した。実装として、Lambda の maxTokens を 512 から 1024 に変え、plan の差分を読んでから再デプロイし、同じ質問で前後を比べたあと、git restore と plan・apply で元に戻した。
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
+  - 動作：2026-12-13 19:09（UTC）に、us.amazon.nova-lite-v1:0 を用いてチャットボットの動作確認を行なった。awsのterraformについて教えて(1回目)と回答に対して、それを3行でまとめて(2回目)というプロンプトを用いた。
+    - 1回目：入力 8・出力 512 トークン。stopReason が max_tokens で、index.py の maxTokens（512）で回答が途中で切れた。Duration は 6,000 ms で、Init Duration 363 ms が別に加わった（課金対象の Billed Duration は 6,364 ms）。
+    - 2回目：入力 532・出力 42 トークン、702 ms（Init なし）。入力には1回目の質問と回答（520 トークン）が含まれ、会話を続けると、それまでのやりとりが入力に積み上がることを確かめた。
+  - 公開範囲：
+    - 画面：URL を知っていれば、ログインしていなくても誰でも画面と config.js を読める。config.js には API の URL と Cognito の ID が書かれている。S3 に直接アクセスすると HTTP/1.1 403 Forbidden で、S3 の公開ブロックは4項目とも true。画面のファイルは CloudFront 経由でしか配られない。
+    - API：POST /chat は Cognito のトークンが必要（authorization = COGNITO_USER_POOLS）。トークンなしでも、偽のトークン（Authorization: dummy）でも HTTP/2 401 が返る。
+    - サインアップ：誰もできない。画面に Create Account がないだけでなく、Cognito に直接 sign-up しても NotAuthorizedException（SignUp is not permitted for this user pool）になる。AllowAdminCreateUserOnly は true で、登録ユーザーは allowed_emails の1人だけ。
+    - ログインしないとできないこと：質問を送ること（Bedrock を呼ぶこと）。API の URL は config.js から誰でも分かるので、 URL を隠すのではなく、API のトークン確認とサインアップの禁止によってアプリを保護している。
+  - 構成：terraform state list で、data を除くと 36 件（apply の 36 added と一致）。
+    - 画面の配信（CDN）2件：aws_cloudfront_distribution.website、aws_cloudfront_origin_access_control.website
+    - 画面ファイルの保存 8件：aws_s3_bucket.website とその設定3件、aws_s3_object 4件（index.html・config.js・JS・CSS）
+    - 利用者の認証 3件：aws_cognito_user_pool.chatbot、aws_cognito_user_pool_client.chatbot、aws_cognito_user.allowed[0]
+    - API の入口 17件：aws_api_gateway_rest_api.chatbot、aws_api_gateway_authorizer.cognito など
+    - アプリの処理 3件：aws_lambda_function.chat、aws_iam_role.chat_lambda、aws_lambda_permission.api_gateway
+    - 回答の生成 1件：aws_iam_role_policy.chat_lambda_bedrock（Bedrock のモデルは作るリソースではないので、state にあるのは呼び出す権限と、Lambda の環境変数 MODEL_ID だけ）
+    - ログ 2件：aws_cloudwatch_log_group.chat_lambda、aws_iam_role_policy_attachment.chat_lambda_basic（ログを書き込む権限）
+  - 月額試算：
+    - 前提：100人 × 1日10回 × 20日 = 月 20,000 回。単価は Nova Lite の入力 $0.06・出力 $0.24（100万トークンあたり、US East (N. Virginia)、無料利用枠を引く前）。推論の費用だけで、Lambda・API Gateway・CloudFront・S3・CloudWatch Logs の費用は含まない。
+    - 2回の平均（入力 270・出力 277 トークン）で、20,000 ×（270 × 0.06 ＋ 277 × 0.24）÷ 100万 ≈ 月 $1.65。
 - AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+  - AI ツールを使った箇所：Claude で、Terraform のファイルからの公開範囲と構成の下調べ、公開範囲を試すコマンドの作成、月額試算、maxTokens を変えたときの実行時間と費用の見積もり、前後比較の計算を行った。
+  - 自分で確かめた範囲：すべてのコマンドを Codespaces で自分で実行し、401・403・NotAuthorizedException・true・1 の結果、state list の36件とリソース名、plan の差分（最後の行と source_code_hash）、変更前後のログ、戻したあとの No changes. を確かめた。単価は Amazon Bedrock の料金ページで確かめた。
+- 気づき・疑問：Bedrock LLM チャットボットの入力欄がEnter1回で送信されるようになっており、非常に使い勝手が悪かったが、この仕様の変更はどのように行うのか。
 
 ### 実装 の記録
 
 <!-- 実装まで進んだら書きます。 -->
 
-- 変更したところと理由：
-- plan の差分（最後の行と、変わるリソース）：
+- 変更したところと理由：simplechat/lambda/index.py の inferenceConfig の maxTokens を 512 から 1024 に変えた。基礎で送った質問への回答が 512 トークンで途中で切れていた（stopReason: max_tokens）ため、変更を行った。
+- plan の差分（最後の行と、変わるリソース）：Plan: 0 to add, 1 to change, 0 to destroy. 変わるのは aws_lambda_function.chat だけで、update in-place。値が変わるのは source_code_hash（97za2F2J… → 4SHGGW3b…）で、last_modified は apply のときに決まる。環境変数やタイムアウトなど、ほかの 30 項目は変わらず、コードだけを変えたことが plan からも読み取れた。
 - 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+  - 変更前（maxTokens 512）：入力 8・出力 512 トークン、stopReason: max_tokens（途中で切れた）、Duration 6,000 ms（別に Init Duration 363 ms）。
+  - 変更後（maxTokens 1024）：入力 8・出力 879 トークン、stopReason: end_turn（最後まで届いた）、Duration 7,541 ms（別に Init Duration 383 ms）。
+  - 出力は 1.72 倍、Duration は 1.54 秒増えた（Billed Duration では 6,364 → 7,924 ms で 1.56 秒）。1 回あたりの推論の費用は $0.000123 → $0.000211 で、この型の質問だけで月 20,000 回なら $2.47 → $4.23。
+- 戻し方と、戻した結果：git restore で simplechat/lambda/index.py を元に戻し、git diff で差分がないことを確かめた。terraform plan は Plan: 0 to add, 1 to change, 0 to destroy. で、aws_lambda_function.chat の source_code_hash が 4SHGGW3b… から 97za2F2J…（演習の STEP 3 の plan と同じ値）に戻ることを確かめてから適用した。適用後の terraform plan は No changes. で、AWS 上の Lambda もコードどおり元に戻った。
 
 ### 発展1 の記録
 
@@ -122,6 +146,6 @@
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
+- 片付けの状況：後で行う（予定の時期：12月下旬、発展1と2に取り組む予定）
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：

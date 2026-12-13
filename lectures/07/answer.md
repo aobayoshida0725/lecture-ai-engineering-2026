@@ -5,7 +5,10 @@
 <!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
 
 - STEP 3 の plan の最後の行：Plan: 36 to add, 0 to change, 0 to destroy.
-- STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：# aws_lambda_function.chat will be created
+- STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
+
+```text
+# aws_lambda_function.chat will be created
   + resource "aws_lambda_function" "chat" {
       + architectures                  = (known after apply)
       + arn                            = (known after apply)
@@ -52,20 +55,17 @@
 
       + tracing_config (known after apply)
     }
-
-```text
-
 ```
 
 - STEP 4 の apply の最後の行：Apply complete! Resources: 36 added, 0 changed, 0 destroyed.
 - STEP 4 の `cloudfront_distribution_id`："E267AD6C9M9TZH"
 - STEP 5 のログイン前の API の結果（`curl` の 1 行目）：HTTP/2 401
-- STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：2026-12-13T17:57:39.953000+00:00 2026/12/13/[$LATEST]ab16b30ccb2e4654a516b7410d47bb9d Using model: us.amazon.nova-lite-v1:0
-2026-12-13T17:57:41.323000+00:00 2026/12/13/[$LATEST]ab16b30ccb2e4654a516b7410d47bb9d Bedrock response: {"output": {"message": {"content": [{"text": "こんにちは！今日はどんなことをお手伝いできますか？何か質問や話したいことがありますか？日本語でお話しできるのを楽しく感じます。どうぞどうぞ、何でもお気軽に聞いてくださいね！"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 2, "outputTokens": 51, "totalTokens": 53, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
-2026-12-13T17:57:41.335000+00:00 2026/12/13/[$LATEST]ab16b30ccb2e4654a516b7410d47bb9d REPORT RequestId: a9ee965f-ee46-4845-89af-4e0081270bba        Duration: 3255.39 ms    Billed Duration: 3607 ms        Memory Size: 128 MB Max Memory Used: 90 MB  Init Duration: 351.37 ms
+- STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-
+2026-12-13T17:57:39.953000+00:00 2026/12/13/[$LATEST]ab16b30ccb2e4654a516b7410d47bb9d Using model: us.amazon.nova-lite-v1:0
+2026-12-13T17:57:41.323000+00:00 2026/12/13/[$LATEST]ab16b30ccb2e4654a516b7410d47bb9d Bedrock response: {"output": {"message": {"content": [{"text": "こんにちは！今日はどんなことをお手伝いできますか？何か質問や話したいことがありますか？日本語でお話しできるのを楽しく感じます。どうぞどうぞ、何でもお気軽に聞いてくださいね！"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 2, "outputTokens": 51, "totalTokens": 53, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+2026-12-13T17:57:41.335000+00:00 2026/12/13/[$LATEST]ab16b30ccb2e4654a516b7410d47bb9d REPORT RequestId: a9ee965f-ee46-4845-89af-4e0081270bba        Duration: 3255.39 ms    Billed Duration: 3607 ms        Memory Size: 128 MB Max Memory Used: 90 MB  Init Duration: 351.37 ms
 ```
 
 - 気づき・疑問：人生で初めてAWSにアプリをデプロイしたが、初見だとかなり認知負荷が高いものが多かった。自分専用のAIエージェントをclaude platformで作成し、活用したことはあったが、公開はまた違った大変さがあることを実感した。この一連の流れを自動化することはできるのか。また、自動化できるとして、どのように実装するのか。

@@ -74,8 +74,8 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：実装
-- やったこと：演習でデプロイしたチャットアプリについて、基礎として、画面から同じ会話で2回質問して Lambda のログで動作を確かめ、curl と AWS CLI で画面・API・サインアップの公開範囲を外から試し、terraform state list で構成を整理し、ログの usage と単価から推論の月額を試算した。実装として、Lambda の maxTokens を 512 から 1024 に変え、plan の差分を読んでから再デプロイし、同じ質問で前後を比べたあと、git restore と plan・apply で元に戻した。
+- どこまで進んだか：発展1
+- やったこと：演習でデプロイしたチャットアプリについて、基礎として、画面から同じ会話で2回質問して Lambda のログで動作を確かめ、curl と AWS CLI で画面・API・サインアップの公開範囲を外から試し、terraform state list で構成を整理し、ログの usage と単価から推論の月額を試算した。実装として、Lambda の maxTokens を 512 から 1024 に変え、plan の差分を読んでから再デプロイし、同じ質問で前後を比べたあと、git restore と plan・apply で元に戻した。発展1として、Lambda の LLM の接続先を Bedrock から Gemini API に変え、API キーを Secrets Manager で渡して再デプロイし、同じ質問で動作を確かめた。
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
   - 動作：2026-12-13 19:09（UTC）に、us.amazon.nova-lite-v1:0 を用いてチャットボットの動作確認を行なった。awsのterraformについて教えて(1回目)と回答に対して、それを3行でまとめて(2回目)というプロンプトを用いた。
     - 1回目：入力 8・出力 512 トークン。stopReason が max_tokens で、index.py の maxTokens（512）で回答が途中で切れた。Duration は 6,000 ms で、Init Duration 363 ms が別に加わった（課金対象の Billed Duration は 6,364 ms）。
@@ -97,9 +97,9 @@
     - 前提：100人 × 1日10回 × 20日 = 月 20,000 回。単価は Nova Lite の入力 $0.06・出力 $0.24（100万トークンあたり、US East (N. Virginia)、無料利用枠を引く前）。推論の費用だけで、Lambda・API Gateway・CloudFront・S3・CloudWatch Logs の費用は含まない。
     - 2回の平均（入力 270・出力 277 トークン）で、20,000 ×（270 × 0.06 ＋ 277 × 0.24）÷ 100万 ≈ 月 $1.65。
 - AI ツールを使った箇所と、自分で確かめた範囲：
-  - AI ツールを使った箇所：Claude で、Terraform のファイルからの公開範囲と構成の下調べ、公開範囲を試すコマンドの作成、月額試算、maxTokens を変えたときの実行時間と費用の見積もり、前後比較の計算を行った。
-  - 自分で確かめた範囲：すべてのコマンドを Codespaces で自分で実行し、401・403・NotAuthorizedException・true・1 の結果、state list の36件とリソース名、plan の差分（最後の行と source_code_hash）、変更前後のログ、戻したあとの No changes. を確かめた。単価は Amazon Bedrock の料金ページで確かめた。
-- 気づき・疑問：Bedrock LLM チャットボットの入力欄がEnter1回で送信されるようになっており、非常に使い勝手が悪かったが、この仕様の変更はどのように行うのか。
+  - AI ツールを使った箇所：Claude で、Terraform のファイルからの公開範囲と構成の下調べ、公開範囲を試すコマンドの作成、月額試算、maxTokens を変えたときの実行時間と費用の見積もり、前後比較の計算を行った。発展1では、index.py と lambda.tf の変更（パッチ）を Claude が書き、Gemini API と Secrets Manager を偽物に置き換えたテストで確かめた。
+  - 自分で確かめた範囲：すべてのコマンドを Codespaces で自分で実行し、401・403・NotAuthorizedException・true・1 の結果、state list の36件とリソース名、plan の差分（最後の行と source_code_hash）、変更前後のログ、戻したあとの No changes. を確かめた。単価は Amazon Bedrock の料金ページで確かめた。発展1では、curl での最小のリクエスト、シークレットの作成、plan の内容（追加と更新が1件ずつで、キーの値が出ないこと）、apply 後の Lambda のログを確かめた。
+- 気づき・疑問：Bedrock LLM チャットボットの入力欄がEnter1回で送信されるようになっており、非常に使い勝手が悪かったが、この仕様の変更はどのように行うのか。発展1でmax_tokensをBedrockの時と同じように1024にした場合、同様に回答が途切れないようになるか。
 
 ### 実装 の記録
 
@@ -117,12 +117,12 @@
 
 <!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
 
-- 接続先と、使ったモデル：
-- API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
-- 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+- 接続先と、使ったモデル：Gemini API（generativelanguage.googleapis.com の v1beta の generateContent）、gemini-3.5-flash-lite。レスポンスの modelVersion も gemini-3.5-flash-lite で、転送は起きていなかった。
+- API の仕様（認証・リクエストとレスポンスの形）：認証は、ヘッダー x-goog-api-key に API キーを入れる形。リクエストは contents に会話を並べ、役割は user と model、本文は parts: [{"text": ...}]、生成の設定は generationConfig（maxOutputTokens・temperature・topP）で渡す。レスポンスでは、回答は candidates[0].content.parts[0].text、終わり方は finishReason（STOP・MAX_TOKENS）、トークン数は usageMetadata（promptTokenCount・candidatesTokenCount）、版は modelVersion に入る。parts には thoughtSignature（推論の署名）も付いていた。画面とやりとりする履歴の役割は assistant のままにし、Gemini に送るときだけ model に変えた。HTTP の呼び出しは、標準ライブラリの urllib.request で書いた。
+- API キーの渡し方：AWS CLI で Secrets Manager にシークレット simplechat/gemini-api-key を作った。Terraform では data "aws_secretsmanager_secret" で ARN だけを読み、Lambda の実行ロールに、このシークレットだけを対象にした secretsmanager:GetSecretValue の権限を、別のポリシー（gemini-secret-read）として付けた。Lambda には環境変数 GEMINI_SECRET_ARN で ARN を渡し、index.py は最初の1回だけ get_secret_value でキーを読む形にした。plan に出たのはシークレットの ARN だけで、キーの値は plan にも state にも入らない（Plan: 1 to add, 1 to change, 0 to destroy.）。
+- 観測した失敗と、その原因・修正の根拠：API の呼び出しの失敗（404・401・400・429・タイムアウト）は起きなかった。1回目の回答は finishReason が MAX_TOKENS で、途中で切れた（candidatesTokenCount 508）。原因は、generationConfig の maxOutputTokens を Bedrock のときと同じ 512 にしたことであると考えられる。実装で Bedrock の maxTokens を 1024 に上げたら最後まで届いたので、上限を上げれば直ると考えられる。ただ、今回は Bedrock と条件をそろえるため 512 のままにした。
+- 動作の結果（Lambda のログなど）：2026-12-14 07:09（UTC）に、新しい会話で2回質問した。どちらも Using model: gemini-3.5-flash-lite で、Error の行はなかった。1回目（awsのterraformについて教えて）は入力 6・出力 508 トークン、finishReason は MAX_TOKENS、Duration 4,540 ms（別に Init Duration 337 ms）であった。2回目（それを3行でまとめて）は入力 521・出力 108 トークン、STOP、788 ms で、入力には1回目の質問と回答が含まれていた。
+- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：git restore で simplechat/lambda/index.py と simplechat/terraform/lambda.tf を戻し、terraform.tfvars の model_id を us.amazon.nova-lite-v1:0 に書き戻した。plan は Plan: 0 to add, 1 to change, 1 to destroy. で、削除されるのは発展1で加えた gemini-secret-read の権限だけ、更新されるのは aws_lambda_function.chat（source_code_hash が演習の STEP 3 と同じ 97za2F2J… に戻り、環境変数から GEMINI_SECRET_ARN が消え、MODEL_ID が戻る）だけだった。適用後の 2026-12-14 07:36（UTC）の質問では、ログが Using model: us.amazon.nova-lite-v1:0 になり、terraform plan は No changes. になった。Secrets Manager のシークレットは残してあり、片付けのときに削除する。
 
 ### 発展2 の記録
 
@@ -146,6 +146,6 @@
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：後で行う（予定の時期：12月下旬、発展1と2に取り組む予定）
+- 片付けの状況：後で行う（予定の時期：12月下旬、発展2に取り組む予定）
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
